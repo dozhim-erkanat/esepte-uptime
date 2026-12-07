@@ -27,6 +27,8 @@ jobs:
           GREEN_ID: ${{ secrets.GREEN_ID }}
           GREEN_TOKEN: ${{ secrets.GREEN_TOKEN }}
           ALERT_CHAT: ${{ secrets.ALERT_CHAT }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
         run: python3 watcher.py
       - uses: actions/cache/save@v4
         if: always()

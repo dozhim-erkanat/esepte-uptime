@@ -3,7 +3,7 @@ Catches what the server's own monitor cannot report:
   server  - no project answers from the internet (server off / hung / blocked by hoster / network)
   monitor - server answers, but /opt/supabase/monitor.py heartbeat is older than 10 min (cron or monitor broken)
 Alerts go to the same WhatsApp group via Green API: once, a reminder every 3 h, and a recovery message.
-If WhatsApp delivery fails, the run fails -> GitHub e-mails the repo owner (second channel).
+Every alert also goes to Telegram (TG_TOKEN, TG_CHAT). If neither channel delivers, the run fails -> GitHub e-mails the repo owner (second channel).
 Config (repository secrets): TARGETS (one URL per line), HEARTBEAT_URL, GREEN_ID, GREEN_TOKEN, ALERT_CHAT.
 State: state/state.json, carried between runs by actions/cache.
 """
@@ -47,6 +47,22 @@ def heartbeat_age(url):
 def dur(sec):
     m = int(sec // 60)
     return f"{max(m, 1)} мин" if m < 60 else f"{m // 60} ч {m % 60} мин" if m < 1440 else f"{m // 1440} дн {m % 1440 // 60} ч"
+
+
+def send_tg(text):
+    if not os.environ.get("TG_TOKEN") or not os.environ.get("TG_CHAT"):
+        return False
+    body = json.dumps({"chat_id": os.environ["TG_CHAT"], "text": text}).encode()
+    for _ in range(2):
+        try:
+            req = urllib.request.Request(f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}/sendMessage", data=body,
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=20).read()
+            return True
+        except Exception as ex:
+            print("telegram failed:", type(ex).__name__)
+            time.sleep(3)
+    return False
 
 
 def send(text):
@@ -99,8 +115,8 @@ def main():
     os.makedirs("state", exist_ok=True)
     json.dump(s, open(STATE, "w"))
     print("problems:", list(problems) or "none")
-    failed = [m for m in msgs if not send(m)]
-    if failed:  # WhatsApp unavailable -> fail the run so GitHub e-mails the owner
+    failed = [m for m in msgs if not (send(m) | send_tg(m))]  # both channels, always
+    if failed:  # neither WhatsApp nor Telegram delivered -> fail the run so GitHub e-mails the owner
         print("NOT DELIVERED:\n" + "\n\n".join(failed))
         sys.exit(1)
 
