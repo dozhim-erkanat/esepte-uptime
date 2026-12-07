@@ -1,0 +1,43 @@
+name: watch cloud-003
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write   # only for the keep-alive commit below
+  actions: write    # cache
+concurrency:
+  group: watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: watch-state-${{ github.run_id }}
+          restore-keys: watch-state-
+      - name: check
+        env:
+          TARGETS: ${{ secrets.TARGETS }}
+          HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
+          GREEN_ID: ${{ secrets.GREEN_ID }}
+          GREEN_TOKEN: ${{ secrets.GREEN_TOKEN }}
+          ALERT_CHAT: ${{ secrets.ALERT_CHAT }}
+        run: python3 watcher.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: state
+          key: watch-state-${{ github.run_id }}
+      # GitHub disables schedules in repos without activity for 60 days -> an empty commit every ~50 days
+      - name: keep-alive
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 50 * 86400 )) ]; then
+            git config user.name "uptime-bot"; git config user.email "uptime-bot@users.noreply.github.com"
+            git commit --allow-empty -m "keep-alive" && git push
+          fi
