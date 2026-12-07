@@ -80,6 +80,10 @@ def send(text):
 
 
 def main():
+    if os.environ.get("TEST") == "true":
+        print("whatsapp:", send(f"🧪 {HOST}: тест внешнего наблюдателя (GitHub) — WhatsApp."),
+              "telegram:", send_tg(f"🧪 {HOST}: тест внешнего наблюдателя (GitHub) — Telegram."))
+        return
     now = time.time()
     try:
         s = json.load(open(STATE))
